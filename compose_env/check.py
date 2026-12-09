@@ -211,9 +211,7 @@ def _scan_node(
                 required.add(ref.name)
         return
     if isinstance(node, dict):
-        for key, value in node.items():
-            if isinstance(key, str):
-                _scan_node(key, required, defaulted, conditional)
+        for value in node.values():
             _scan_node(value, required, defaulted, conditional)
         return
     if isinstance(node, list):

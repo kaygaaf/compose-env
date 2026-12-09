@@ -198,6 +198,26 @@ def test_comments_are_not_references(tmp_path: Path, monkeypatch, capsys):
     assert capsys.readouterr().out == ""
 
 
+def test_compose_interpolates_list_entries_but_not_mapping_keys(
+    tmp_path: Path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CE_TEST_LITERAL_KEY", raising=False)
+    monkeypatch.delenv("CE_TEST_LIST_KEY", raising=False)
+    (tmp_path / "compose.yml").write_text(
+        "services:\n"
+        "  web:\n"
+        "    labels:\n"
+        "      '${CE_TEST_LITERAL_KEY}': example\n"
+        "  worker:\n"
+        "    labels:\n"
+        "      - '${CE_TEST_LIST_KEY}=example'\n",
+        encoding="utf-8",
+    )
+    assert main([]) == 1
+    assert capsys.readouterr().out == "CE_TEST_LIST_KEY\n"
+
+
 def test_builtin_is_ignored(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("COMPOSE_PROJECT_NAME", raising=False)
