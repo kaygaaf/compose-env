@@ -35,6 +35,32 @@ def test_missing_var(tmp_path: Path, monkeypatch, capsys):
     assert captured.err == ""
 
 
+def test_boolean_like_environment_names(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    for name in ("ON", "OFF", "YES", "NO"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "compose.yml").write_text(
+        "services:\n  web:\n    image: nginx\n"
+        "    environment:\n      ON:\n      OFF:\n      YES:\n      NO:\n",
+        encoding="utf-8",
+    )
+    assert main([]) == 1
+    assert capsys.readouterr().out == "NO\nOFF\nON\nYES\n"
+    monkeypatch.setenv("ON", "1")
+    assert main([]) == 1
+    assert capsys.readouterr().out == "NO\nOFF\nYES\n"
+
+
+def test_legacy_optional_env_file(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "compose.yml").write_text(
+        "services:\n  web:\n    image: nginx\n"
+        "    env_file:\n      - path: absent.env\n        required: no\n",
+        encoding="utf-8",
+    )
+    assert main([]) == 0
+
+
 def test_missing_bare_var(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("CE_TEST_BARE", raising=False)

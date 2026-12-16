@@ -57,6 +57,17 @@ class Report:
 class _Loader(yaml.SafeLoader):
     """Safe loader that keeps unknown Compose tags (``!reset``, ``!override``)."""
 
+    # Compose treats yes/no and on/off as strings. Keep PyYAML's true/false
+    # handling for fields such as env_file.required.
+    yaml_implicit_resolvers = {
+        initial: [
+            (tag, pattern)
+            for tag, pattern in rules
+            if tag != "tag:yaml.org,2002:bool" or initial not in "yYnNoO"
+        ]
+        for initial, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
 
 def _construct_unknown(loader: yaml.SafeLoader, _suffix: str, node: yaml.Node):
     if isinstance(node, yaml.ScalarNode):
@@ -282,7 +293,12 @@ def _env_file_specs(node) -> list[tuple[str, bool]]:
     if isinstance(node, dict):
         raw = node.get("path")
         if isinstance(raw, str):
-            return [(raw, node.get("required") is not False)]
+            required = node.get("required")
+            # Compose still accepts legacy boolean spellings in this field.
+            optional = required is False or (
+                isinstance(required, str) and required.lower() in {"no", "off", "false"}
+            )
+            return [(raw, not optional)]
         return []
     if isinstance(node, list):
         found: list[tuple[str, bool]] = []

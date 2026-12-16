@@ -48,7 +48,7 @@ Values are taken from the process environment, then from `--env-file`. If you om
 
 Keys in a service `env_file` are treated as set when that file exists. Paths are relative to the compose file. A missing file is an error, unless that entry sets `required: false`. A path that still contains `$` is skipped, because the file name is not known yet.
 
-Under `environment`, a name with no value (`FOO:` or `- FOO`) is required. `FOO: bar` is a literal and is not.
+Under `environment`, a name with no value (`FOO:` or `- FOO`) is required. `FOO: bar` is a literal and is not. Compose treats unquoted names like `ON`, `OFF`, `YES` and `NO` as strings, so `ON:` checks for a variable named `ON`.
 
 Compose control variables such as `COMPOSE_PROJECT_NAME` are ignored.
 
