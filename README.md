@@ -42,6 +42,8 @@ compose-env --strict
 
 A name is required when the file uses `$VAR` or `${VAR}` and there is no default. `${VAR:-default}` and `${VAR-default}` are not required. A `${VAR:?message}` written inside a default still counts, but only when Compose would actually use that default. If the outer name is set, the inner one is left alone. `--strict` also reports names that only show up with a default.
 
+For example, with `${TAG:-${FALLBACK:-latest}}`, `--strict` reports both names if neither is set. If `TAG` is set, it skips `FALLBACK`.
+
 `$$` is a literal dollar sign, same as in Compose, so `$$VAR` is not a reference. Compose expands variables in YAML values, not mapping keys. To use a variable in a label name, use a list entry such as `- "${LABEL_NAME}=example"`.
 
 Values are taken from the process environment, then from `--env-file`. If you omit `--env-file`, `.env` in the current directory is used when it is present. Lines are `KEY=VALUE` (a colon separator works too). Blank lines and `#` comments are ignored. An empty value still counts as set.
@@ -58,7 +60,7 @@ Missing names are printed one per line. Nothing is printed when every required n
 {"missing": ["DATABASE_URL"], "checked": 3, "files": ["compose.yml"]}
 ```
 
-`checked` is how many required names were looked up. `files` is the compose files that were read. Set values are never printed.
+`checked` counts distinct names on active branches, including names that are already set. With `--strict`, it also counts names with defaults. `files` lists the Compose files that were read. Set values are never printed.
 
 ## Exit codes
 
