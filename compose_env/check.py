@@ -8,7 +8,7 @@ import re
 
 import yaml
 
-from compose_env.refs import Guard, walk
+from compose_env.refs import Guard, Reference, walk
 
 # Compose defines these itself (or gives them a default). A file may
 # reference them without the user exporting a value.
@@ -98,7 +98,7 @@ def build_report(
     compose_files = _compose_files(compose_args, cwd)
     required: set[str] = set()
     defaulted: set[str] = set()
-    conditional: list[tuple[str, tuple[Guard, ...]]] = []
+    conditional: list[Reference] = []
     service_env_files: list[tuple[str, Path, bool]] = []
 
     for display, path in compose_files:
@@ -117,11 +117,11 @@ def build_report(
     for label, path, file_required in service_env_files:
         provided.update(_read_env_keys(label, path, missing_ok=not file_required))
 
-    for name, guards in conditional:
-        if name in COMPOSE_BUILTINS or name in provided:
+    for ref in conditional:
+        if ref.name in COMPOSE_BUILTINS or (ref.has_default and not strict):
             continue
-        if _branch_runs(guards, provided):
-            needed.add(name)
+        if _branch_runs(ref.guards, provided):
+            needed.add(ref.name)
 
     missing = sorted(needed - provided)
     return Report(
@@ -208,14 +208,12 @@ def _scan_node(
     node,
     required: set[str],
     defaulted: set[str],
-    conditional: list[tuple[str, tuple[Guard, ...]]],
+    conditional: list[Reference],
 ) -> None:
     if isinstance(node, str):
         for ref in walk(node):
-            if ref.guards and not ref.has_default:
-                conditional.append((ref.name, ref.guards))
-            elif ref.guards:
-                continue
+            if ref.guards:
+                conditional.append(ref)
             elif ref.has_default:
                 defaulted.add(ref.name)
             else:

@@ -364,6 +364,28 @@ def test_nested_required_satisfied_by_inner(tmp_path: Path, monkeypatch, capsys)
     assert capsys.readouterr().out == ""
 
 
+def test_nested_checks_follow_the_active_branch(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CE_TAG", raising=False)
+    monkeypatch.delenv("CE_FALLBACK", raising=False)
+    monkeypatch.setenv("CE_VERSION", "stable")
+    (tmp_path / "compose.yml").write_text(
+        "services:\n  web:\n"
+        "    image: app:${CE_TAG:-${CE_FALLBACK:-${CE_VERSION:?needed}}}\n",
+        encoding="utf-8",
+    )
+    assert main(["--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["checked"] == 1
+    assert main(["--strict", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["missing"] == ["CE_FALLBACK", "CE_TAG"]
+    assert report["checked"] == 3
+
+    monkeypatch.setenv("CE_TAG", "pinned")
+    assert main(["--strict", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["checked"] == 1
+
+
 def test_chained_default_only_requires_the_branch_that_runs(
     tmp_path: Path, monkeypatch, capsys
 ):
