@@ -96,6 +96,7 @@ def build_report(
     environment. Values are never read.
     """
     compose_files = _compose_files(compose_args, cwd)
+    base_dir = compose_files[0][1].parent
     required: set[str] = set()
     defaulted: set[str] = set()
     conditional: list[Reference] = []
@@ -104,7 +105,7 @@ def build_report(
     for display, path in compose_files:
         for doc in _load_yaml(display, path):
             _scan_node(doc, required, defaulted, conditional)
-            _scan_service_env(doc, path.parent, required, service_env_files)
+            _scan_service_env(doc, base_dir, required, service_env_files)
 
     if strict:
         needed = (required | defaulted) - COMPOSE_BUILTINS

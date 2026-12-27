@@ -134,6 +134,20 @@ def test_var_without_default_still_required_if_also_defaulted(
     assert capsys.readouterr().out == "CE_TEST_BOTH\n"
 
 
+def test_override_env_file_uses_base_directory(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    base = tmp_path / "app"
+    base.mkdir()
+    (base / "compose.yml").write_text("services: {web: {image: nginx}}\n")
+    (tmp_path / "override.yml").write_text("services: {web: {env_file: runtime.env}}\n")
+    args = ["-f", "app/compose.yml", "-f", "override.yml"]
+
+    (tmp_path / "runtime.env").write_text("MODE=other\n")
+    assert main(args) == 2
+    (base / "runtime.env").write_text("MODE=demo\n")
+    assert main(args) == 0
+
+
 def test_multiple_files(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("CE_TEST_ONE", "present")
