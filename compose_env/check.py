@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 
@@ -54,6 +54,12 @@ class Report:
     files: list[str]
 
 
+@dataclass
+class _ServiceEnv:
+    passthrough: set[str] = field(default_factory=set)
+    files: list[tuple[str, Path, bool]] = field(default_factory=list)
+
+
 class _Loader(yaml.SafeLoader):
     """Safe loader that keeps unknown Compose tags (``!reset``, ``!override``)."""
 
@@ -100,12 +106,12 @@ def build_report(
     required: set[str] = set()
     defaulted: set[str] = set()
     conditional: list[Reference] = []
-    service_env_files: list[tuple[str, Path, bool]] = []
+    service_env: dict[str, _ServiceEnv] = {}
 
     for display, path in compose_files:
         for doc in _load_yaml(display, path):
             _scan_node(doc, required, defaulted, conditional)
-            _scan_service_env(doc, base_dir, required, service_env_files)
+            _scan_service_env(doc, base_dir, service_env)
 
     if strict:
         needed = (required | defaulted) - COMPOSE_BUILTINS
@@ -115,8 +121,6 @@ def build_report(
     provided = set(environ_keys)
     for display, path in _dotenv_files(env_file_args, cwd):
         provided.update(_read_env_keys(display, path, missing_ok=False))
-    for label, path, file_required in service_env_files:
-        provided.update(_read_env_keys(label, path, missing_ok=not file_required))
 
     for ref in conditional:
         if ref.name in COMPOSE_BUILTINS or (ref.has_default and not strict):
@@ -124,9 +128,17 @@ def build_report(
         if _branch_runs(ref.guards, provided):
             needed.add(ref.name)
 
-    missing = sorted(needed - provided)
+    # Compose interpolates YAML before it loads a service's runtime environment.
+    missing = needed - provided
+    for service in service_env.values():
+        local: set[str] = set()
+        for label, path, file_required in service.files:
+            local.update(_read_env_keys(label, path, missing_ok=not file_required))
+        names = service.passthrough - COMPOSE_BUILTINS
+        needed.update(names)
+        missing.update(names - provided - local)
     return Report(
-        missing=missing,
+        missing=sorted(missing),
         checked=len(needed),
         files=[display for display, _path in compose_files],
     )
@@ -230,18 +242,19 @@ def _scan_node(
 
 
 def _scan_service_env(
-    doc, compose_dir: Path, required: set[str], env_paths: list[tuple[str, Path, bool]]
+    doc, compose_dir: Path, service_env: dict[str, _ServiceEnv]
 ) -> None:
     if not isinstance(doc, dict):
         return
     services = doc.get("services")
     if not isinstance(services, dict):
         return
-    for spec in services.values():
+    for name, spec in services.items():
         if not isinstance(spec, dict):
             continue
-        _passthrough_names(spec.get("environment"), required)
-        env_paths.extend(_env_file_paths(spec.get("env_file"), compose_dir))
+        service = service_env.setdefault(name, _ServiceEnv())
+        _passthrough_names(spec.get("environment"), service.passthrough)
+        service.files.extend(_env_file_paths(spec.get("env_file"), compose_dir))
 
 
 def _passthrough_names(node, required: set[str]) -> None:
