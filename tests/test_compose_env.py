@@ -228,6 +228,29 @@ def test_env_file_satisfies_passthrough(tmp_path: Path, monkeypatch, capsys):
     assert "LITERAL" not in captured.out
 
 
+def test_service_env_file_scope_across_overrides(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    for name in ("CE_TAG", "CE_REGION", "CE_MODE", "CE_FALLBACK"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "compose.yml").write_text(
+        "services:\n"
+        "  web:\n"
+        "    image: 'web:${CE_TAG:?required}'\n"
+        "    environment: [CE_REGION, CE_MODE, CE_TAG]\n"
+        "  worker:\n"
+        "    image: 'worker:${CE_MODE:-${CE_FALLBACK:?required}}'\n"
+        "    environment: [CE_REGION]\n"
+    )
+    (tmp_path / "override.yml").write_text("services: {web: {env_file: web.env}}\n")
+    (tmp_path / "web.env").write_text("CE_TAG=a\nCE_REGION=b\nCE_MODE=c\n")
+    args = ["-f", "compose.yml", "-f", "override.yml", "--json"]
+    assert main(args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["missing"] == ["CE_FALLBACK", "CE_REGION", "CE_TAG"]
+    assert report["checked"] == 4
+    assert main([*args, "--env-file", "web.env"]) == 0
+
+
 def test_comments_are_not_references(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "compose.yml").write_text(
